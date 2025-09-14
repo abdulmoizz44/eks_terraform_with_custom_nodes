@@ -1,0 +1,36 @@
+---
+- name: Configure EKS Cluster and Nodes
+  hosts: all
+  become: yes
+  gather_facts: yes
+  serial: 1
+  
+  pre_tasks:
+    - name: Update system packages
+      package:
+        name: "*"
+        state: latest
+      when: ansible_os_family == "RedHat"
+    
+    - name: Update apt cache
+      apt:
+        update_cache: yes
+      when: ansible_os_family == "Debian"
+
+  roles:
+    - common
+    - kubectl
+    - aws-tools
+    - monitoring
+    - ingress
+    - cert-manager
+
+  post_tasks:
+    - name: Verify cluster connectivity
+      command: kubectl cluster-info
+      register: cluster_info
+      failed_when: false
+    
+    - name: Display cluster information
+      debug:
+        msg: "{{ cluster_info.stdout_lines }}"

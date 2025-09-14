@@ -1,0 +1,94 @@
+---
+- name: Create ingress namespace
+  kubernetes.core.k8s:
+    name: "{{ ingress_namespace }}"
+    api_version: v1
+    kind: Namespace
+    state: present
+  when: enable_ingress | default(true)
+
+- name: Install NGINX Ingress Controller
+  kubernetes.core.helm:
+    name: ingress-nginx
+    chart_ref: ingress-nginx/ingress-nginx
+    release_namespace: "{{ ingress_namespace }}"
+    create_namespace: true
+    values:
+      controller:
+        service:
+          type: LoadBalancer
+          annotations:
+            service.beta.kubernetes.io/aws-load-balancer-type: nlb
+            service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+            service.beta.kubernetes.io/aws-load-balancer-cross-zone-load-balancing-enabled: "true"
+        config:
+          use-forwarded-headers: "true"
+          compute-full-forwarded-for: "true"
+          use-proxy-protocol: "false"
+        metrics:
+          enabled: true
+          serviceMonitor:
+            enabled: true
+            namespace: "{{ monitoring_namespace }}"
+        resources:
+          requests:
+            cpu: 100m
+            memory: 90Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        nodeSelector:
+          kubernetes.io/os: linux
+        tolerations:
+          - key: CriticalAddonsOnly
+            operator: Exists
+        affinity:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                    - key: kubernetes.io/os
+                      operator: In
+                      values:
+                        - linux
+      defaultBackend:
+        enabled: true
+        replicaCount: 1
+        resources:
+          requests:
+            cpu: 10m
+            memory: 20Mi
+          limits:
+            cpu: 10m
+            memory: 20Mi
+    wait: true
+    timeout: 300s
+  when: enable_ingress | default(true)
+
+- name: Wait for NGINX Ingress Controller to be ready
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Pod
+    namespace: "{{ ingress_namespace }}"
+    label_selectors:
+      - app.kubernetes.io/name=ingress-nginx
+    wait: true
+    wait_condition:
+      type: Ready
+      status: "True"
+    wait_timeout: 600
+  when: enable_ingress | default(true)
+
+- name: Get NGINX Ingress Controller service
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Service
+    namespace: "{{ ingress_namespace }}"
+    name: ingress-nginx-controller
+  register: ingress_service
+  when: enable_ingress | default(true)
+
+- name: Display NGINX Ingress Controller external IP
+  debug:
+    msg: "NGINX Ingress Controller External IP: {{ ingress_service.resources[0].status.loadBalancer.ingress[0].hostname | default('Pending') }}"
+  when: enable_ingress | default(true) and ingress_service.resources[0].status.loadBalancer.ingress is defined

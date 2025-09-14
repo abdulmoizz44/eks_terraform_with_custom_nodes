@@ -1,0 +1,72 @@
+---
+- name: Configure EKS Cluster Components
+  hosts: localhost
+  connection: local
+  gather_facts: no
+  
+  vars:
+    cluster_name: "{{ cluster_name }}"
+    aws_region: "{{ aws_region }}"
+  
+  tasks:
+    - name: Update kubeconfig
+      command: >
+        aws eks update-kubeconfig 
+        --region {{ aws_region }} 
+        --name {{ cluster_name }}
+      register: kubeconfig_result
+      changed_when: false
+    
+    - name: Verify cluster access
+      command: kubectl get nodes
+      register: nodes_result
+      changed_when: false
+    
+    - name: Display cluster nodes
+      debug:
+        msg: "{{ nodes_result.stdout_lines }}"
+    
+    - name: Install AWS Load Balancer Controller
+      kubernetes.core.helm:
+        name: aws-load-balancer-controller
+        chart_ref: eks/aws-load-balancer-controller
+        release_namespace: kube-system
+        create_namespace: false
+        values:
+          clusterName: "{{ cluster_name }}"
+          serviceAccount:
+            create: false
+            name: aws-load-balancer-controller
+        wait: true
+        timeout: 300s
+      when: enable_aws_load_balancer_controller | default(true)
+    
+    - name: Install Cluster Autoscaler
+      kubernetes.core.helm:
+        name: cluster-autoscaler
+        chart_ref: autoscaling/cluster-autoscaler
+        release_namespace: kube-system
+        create_namespace: false
+        values:
+          autoDiscovery:
+            clusterName: "{{ cluster_name }}"
+          awsRegion: "{{ aws_region }}"
+          serviceAccount:
+            create: false
+            name: cluster-autoscaler
+        wait: true
+        timeout: 300s
+      when: enable_cluster_autoscaler | default(true)
+    
+    - name: Install Metrics Server
+      kubernetes.core.helm:
+        name: metrics-server
+        chart_ref: metrics-server/metrics-server
+        release_namespace: kube-system
+        create_namespace: false
+        values:
+          args:
+            - --kubelet-insecure-tls
+        wait: true
+        timeout: 300s
+      when: enable_metrics_server | default(true)

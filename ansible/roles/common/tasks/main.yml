@@ -1,0 +1,105 @@
+---
+- name: Install required packages
+  package:
+    name:
+      - curl
+      - wget
+      - unzip
+      - git
+      - htop
+      - vim
+      - jq
+      - yum-utils
+    state: present
+  when: ansible_os_family == "RedHat"
+
+- name: Install required packages (Debian/Ubuntu)
+  package:
+    name:
+      - curl
+      - wget
+      - unzip
+      - git
+      - htop
+      - vim
+      - jq
+      - apt-transport-https
+      - ca-certificates
+      - gnupg
+      - lsb-release
+    state: present
+  when: ansible_os_family == "Debian"
+
+- name: Configure timezone
+  timezone:
+    name: UTC
+
+- name: Configure NTP
+  systemd:
+    name: chronyd
+    enabled: yes
+    state: started
+  when: ansible_os_family == "RedHat"
+
+- name: Configure NTP (Debian/Ubuntu)
+  systemd:
+    name: systemd-timesyncd
+    enabled: yes
+    state: started
+  when: ansible_os_family == "Debian"
+
+- name: Set hostname
+  hostname:
+    name: "{{ inventory_hostname }}"
+
+- name: Configure hosts file
+  lineinfile:
+    path: /etc/hosts
+    line: "127.0.0.1 {{ inventory_hostname }}"
+    state: present
+
+- name: Configure system limits
+  pam_limits:
+    domain: '*'
+    limit_type: soft
+    limit_item: nofile
+    value: 65536
+
+- name: Configure system limits (hard)
+  pam_limits:
+    domain: '*'
+    limit_type: hard
+    limit_item: nofile
+    value: 65536
+
+- name: Configure kernel parameters
+  sysctl:
+    name: "{{ item.name }}"
+    value: "{{ item.value }}"
+    state: present
+    reload: yes
+  loop:
+    - { name: 'vm.max_map_count', value: '262144' }
+    - { name: 'fs.file-max', value: '2097152' }
+    - { name: 'net.core.somaxconn', value: '65535' }
+    - { name: 'net.ipv4.ip_local_port_range', value: '1024 65535' }
+    - { name: 'net.ipv4.tcp_keepalive_time', value: '600' }
+    - { name: 'net.ipv4.tcp_keepalive_intvl', value: '60' }
+    - { name: 'net.ipv4.tcp_keepalive_probes', value: '10' }
+
+- name: Disable swap
+  shell: |
+    swapoff -a
+    sed -i '/ swap / s/^\(.*\)$/#\1/g' /etc/fstab
+  changed_when: false
+
+- name: Configure firewall
+  firewalld:
+    state: stopped
+    enabled: no
+  when: ansible_os_family == "RedHat"
+
+- name: Configure firewall (Debian/Ubuntu)
+  ufw:
+    state: disabled
+  when: ansible_os_family == "Debian"

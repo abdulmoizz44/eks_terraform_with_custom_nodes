@@ -1,0 +1,51 @@
+---
+- name: Download kubectl binary
+  get_url:
+    url: "https://dl.k8s.io/release/v{{ kubectl_version }}/bin/linux/amd64/kubectl"
+    dest: /tmp/kubectl
+    mode: '0755'
+    timeout: 30
+
+- name: Install kubectl
+  copy:
+    src: /tmp/kubectl
+    dest: /usr/local/bin/kubectl
+    mode: '0755'
+    remote_src: yes
+
+- name: Verify kubectl installation
+  command: kubectl version --client
+  register: kubectl_version_output
+  changed_when: false
+
+- name: Display kubectl version
+  debug:
+    msg: "{{ kubectl_version_output.stdout_lines }}"
+
+- name: Create kubectl completion script
+  shell: |
+    kubectl completion bash > /etc/bash_completion.d/kubectl
+  changed_when: false
+
+- name: Configure kubectl alias
+  lineinfile:
+    path: /etc/bashrc
+    line: "alias k=kubectl"
+    state: present
+
+- name: Create .kube directory
+  file:
+    path: /home/{{ ansible_user }}/.kube
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0755'
+
+- name: Copy kubeconfig to user home
+  copy:
+    src: "{{ kubeconfig_path | default('/root/.kube/config') }}"
+    dest: "/home/{{ ansible_user }}/.kube/config"
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0600'
+  when: kubeconfig_path is defined

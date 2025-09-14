@@ -1,0 +1,22 @@
+cluster_name: "my-eks-cluster-dev"
+aws_region: "us-west-2"
+aws_account_id: "***"
+
+kubectl_version: "1.28.0"
+helm_version: "3.13.0"
+aws_cli_version: "2.13.0"
+
+node_exporter_version: "1.6.1"
+prometheus_version: "2.47.0"
+grafana_version: "10.1.0"
+
+nginx_ingress_version: "1.8.1"
+cert_manager_version: "1.13.0"
+
+monitoring_namespace: "monitoring"
+ingress_namespace: "ingress-nginx"
+cert_manager_namespace: "cert-manager"
+
+enable_monitoring: true
+enable_ingress: true
+enable_cert_manager: true
